@@ -10,6 +10,9 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
+#include <deque>
+#include <unordered_set>
+#include <unordered_map>
 
 struct Config {
   const char *policy = "fifo";
@@ -20,10 +23,18 @@ struct Config {
 };
 
 struct State {
-  int num_pages;
-  std::vector<unsigned long long> items;
+  size_t num_pages;
   unsigned long long mref = 0, pgfault = 0;
-  long long curr_page = -1;
+  unsigned long long curr_page = 0ULL;
+  std::unordered_set<unsigned long long> in_mem;
+
+  std::deque<unsigned long long> queue;
+
+  std::vector<unsigned long long> slots;
+  std::vector<bool> ref;
+  int clock_pointer = 0;
+
+  std::unordered_map<unsigned long long, int> count;
 };
 
 void usage() {
@@ -31,17 +42,17 @@ void usage() {
 }
 
 Config parse_args(int argc, char *argv[]);
-void fifo_policy(unsigned long long pg_num, State state);
-void lru_policy(unsigned long long pg_num, State state);
-void clock_policy(unsigned long long pg_num, State state);
-void lfu_policy(unsigned long long pg_num, State state);
+void fifo_policy(unsigned long long pg_num, State &state);
+void lru_policy(unsigned long long pg_num, State &state);
+void clock_policy(unsigned long long pg_num, State &state);
+void lfu_policy(unsigned long long pg_num, State &state);
 
 int main(int argc, char* argv[]) {
 
   // Arg parsing outsourced to helper function
   Config cfg = parse_args(argc, argv);
   State state;
-  state.num_pages = cfg.num_pages;
+  state.num_pages = (size_t)cfg.num_pages;
 
   // Start the child process for the simulation
   pid_t ch_pid = fork();
@@ -88,16 +99,18 @@ int main(int argc, char* argv[]) {
         fprintf(stderr, "Invalid page replacement algorithm\n");
         exit(1);
       }
+
+      state.mref++;
       
       // Show memory tracing output if enabled
       if (!cfg.quiet) {
         // handle verbose flag
         if (state.curr_page != pg_num) {
-          printf("[%llx/%llx] At: %llx Page: %llx\n", state.mref, state.pgfault, mem_addr, pg_num);
+          printf("[%llu/%llu] At: %llx Page: %llx\n", state.mref, state.pgfault, mem_addr, pg_num);
           state.curr_page = pg_num;
 
         } else if (cfg.verbose) {
-          printf("[%llx/%llx] At: %llx\n", state.mref, state.pgfault, mem_addr);
+          printf("[%llu/%llu] At: %llx\n", state.mref, state.pgfault, mem_addr);
 
         }
       }
@@ -111,8 +124,8 @@ int main(int argc, char* argv[]) {
         break;
       }
     }
-    printf("Total memory references: %llx\n", state.mref);
-    printf("Total page faults: %llx\n", state.pgfault);
+    printf("Total memory references: %llu\n", state.mref);
+    printf("Total page faults: %llu\n", state.pgfault);
   }
   return 0;
 }
@@ -159,18 +172,33 @@ Config parse_args(int argc, char *argv[]) {
   return cfg;
 }
 
-void fifo_policy(unsigned long long pg_num, State state) {
+void fifo_policy(unsigned long long pg_num, State &state) {
+  // Do nothing if we get a hit
+  if (state.in_mem.count(pg_num)) {
+    return;
+  }
+  
+  state.pgfault++;
+
+  // Kick out if memory is full
+  if (state.queue.size() == state.num_pages) {
+    state.in_mem.erase(state.queue.front());
+    state.queue.pop_front();
+  }
+
+  // Load in the new page
+  state.queue.push_back(pg_num);
+  state.in_mem.insert(pg_num);
+}
+
+void lru_policy(unsigned long long pg_num, State &state) {
 
 }
 
-void lru_policy(unsigned long long pg_num, State state) {
+void clock_policy(unsigned long long pg_num, State &state) {
 
 }
 
-void clock_policy(unsigned long long pg_num, State state) {
-
-}
-
-void lfu_policy(unsigned long long pg_num, State state) {
+void lfu_policy(unsigned long long pg_num, State &state) {
 
 }
