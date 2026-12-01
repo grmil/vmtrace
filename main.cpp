@@ -42,10 +42,7 @@ int main(int argc, char* argv[]) {
       }
 
       unsigned long long addr = regs.rip;
-      unsigned long long page_num = addr >> 12; // TODO: change this to
-                                                // read from actual page
-                                                // size or take a param
-                                                // instead of using 4KB
+      unsigned long long page_num = addr >> PAGE_SHIFT;
       printf("addr=%llx page_num=%llx\n", addr, page_num);
 
       // Step through a single instruction in the child process
