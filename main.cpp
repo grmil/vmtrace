@@ -143,10 +143,18 @@ Config parse_args(int argc, char *argv[]) {
         cfg.policy = argv[curr];
         break;
 
-      case 'n':
+      case 'n': {
         if (++curr >= argc) { usage(); exit(1); }
-        cfg.num_pages = atoi(argv[curr]);
+        char *end;
+        long n = strtol(argv[curr], &end, 10);
+        if (*end != '\0' || n <= 0) {
+          fprintf(stderr, "Page count must be a positive integer\n");
+          usage();
+          exit(1);
+        }
+        cfg.num_pages = (int)n;
         break;
+      }
 
       case 'v':
         cfg.verbose = true;
