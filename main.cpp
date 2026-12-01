@@ -22,7 +22,8 @@ struct Config {
 struct State {
   int num_pages;
   std::vector<unsigned long long> items;
-  unsigned long long hits = 0, faults = 0;
+  unsigned long long mref = 0, pgfault = 0;
+  long long curr_page = -1;
 };
 
 void usage() {
@@ -30,10 +31,10 @@ void usage() {
 }
 
 Config parse_args(int argc, char *argv[]);
-void fifo_policy(State state); 
-void lru_policy(State state); 
-void clock_policy(State state); 
-void lfu_policy(State state); 
+void fifo_policy(unsigned long long pg_num, State state);
+void lru_policy(unsigned long long pg_num, State state);
+void clock_policy(unsigned long long pg_num, State state);
+void lfu_policy(unsigned long long pg_num, State state);
 
 int main(int argc, char* argv[]) {
 
@@ -74,18 +75,31 @@ int main(int argc, char* argv[]) {
         break;
       }
 
-      unsigned long long addr = regs.rip;
-      unsigned long long page_num = addr >> PAGE_SHIFT;
-      printf("addr=%llx page_num=%llx\n", addr, page_num);
+      // Get the address and page number of a memory access
+      unsigned long long mem_addr = regs.rip;
+      unsigned long long pg_num = mem_addr >> PAGE_SHIFT;
 
       // Run a page replacement algorithm
-      if (strcmp(cfg.policy, "fifo") == 0) { fifo_policy(state); }
-      else if (strcmp(cfg.policy, "lru") == 0) { lru_policy(state); }
-      else if (strcmp(cfg.policy, "clock") == 0) { clock_policy(state); }
-      else if (strcmp(cfg.policy, "lfu") == 0) { lfu_policy(state); }
+      if (strcmp(cfg.policy, "fifo") == 0) { fifo_policy(pg_num, state); }
+      else if (strcmp(cfg.policy, "lru") == 0) { lru_policy(pg_num, state); }
+      else if (strcmp(cfg.policy, "clock") == 0) { clock_policy(pg_num, state); }
+      else if (strcmp(cfg.policy, "lfu") == 0) { lfu_policy(pg_num, state); }
       else {
         fprintf(stderr, "Invalid page replacement algorithm\n");
         exit(1);
+      }
+      
+      // Show memory tracing output if enabled
+      if (!cfg.quiet) {
+        // handle verbose flag
+        if (state.curr_page != pg_num) {
+          printf("[%llx/%llx] At: %llx Page: %llx\n", state.mref, state.pgfault, mem_addr, pg_num);
+          state.curr_page = pg_num;
+
+        } else if (cfg.verbose) {
+          printf("[%llx/%llx] At: %llx\n", state.mref, state.pgfault, mem_addr);
+
+        }
       }
 
       // Step through a single instruction in the child process
@@ -97,7 +111,8 @@ int main(int argc, char* argv[]) {
         break;
       }
     }
-    std::cout << "From Parent" << std::endl;
+    printf("Total memory references: %llx\n", state.mref);
+    printf("Total page faults: %llx\n", state.pgfault);
   }
   return 0;
 }
@@ -144,18 +159,18 @@ Config parse_args(int argc, char *argv[]) {
   return cfg;
 }
 
-void fifo_policy(State state) {
+void fifo_policy(unsigned long long pg_num, State state) {
 
 }
 
-void lru_policy(State state) {
+void lru_policy(unsigned long long pg_num, State state) {
 
 }
 
-void clock_policy(State state) {
+void clock_policy(unsigned long long pg_num, State state) {
 
 }
 
-void lfu_policy(State state) {
+void lfu_policy(unsigned long long pg_num, State state) {
 
 }
