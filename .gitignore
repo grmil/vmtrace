@@ -1,5 +1,7 @@
 # CMake Files
-build/
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
 
 # Executables
 vmtrace
