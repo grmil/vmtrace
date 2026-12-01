@@ -1,5 +1,6 @@
+# CMake Files
 build/
-CMakeCache.txt
-CMakeFiles/
+
+# Executables
 vmtrace
 short-loop
