@@ -267,7 +267,7 @@ void lfu_policy(unsigned long long pg_num, State &state) {
   state.pgfault++;
 
   // Kick out if mem is full
-  if (state.queue.size() == state.num_pages) {
+  if (state.in_mem.size() == state.num_pages) {
     auto victim = state.in_mem.begin(); 
     for (auto it = state.in_mem.begin(); it != state.in_mem.end(); ++it) {
       if (state.count[*it] < state.count[*victim]) victim = it;
