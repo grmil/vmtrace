@@ -9,12 +9,16 @@
 #include <cstdio>
 
 int main(int argc, char* argv[]) {
+
+  // Arg parsing outsourced to helper function
+  char *args[] = parse_args(argc, argv);
+
+  // Start the child process for the simulation
   pid_t ch_pid = fork();
   if (ch_pid == 0) {
     // Tell parent to trace this process
     ptrace(static_cast<__ptrace_request>(PTRACE_TRACEME), getpid(), nullptr, nullptr);
-    raise(SIGSTOP); // stop myself so the parent can start tracing
-    char *args[] = {(char *)"./short-loop", NULL};
+    raise(SIGSTOP);
     execvp(args[0], args);
     perror("exec");
     exit(1);
@@ -59,3 +63,62 @@ int main(int argc, char* argv[]) {
   return 0;
 }
 
+char **parse_args(int argc, char *argv[]) {
+  if (argc < 2) {
+    printf("Usage: ./vmtrace [-p fifo|lru|clock|lfu] [-n NNNN] [-v] [-q] <COMMAND>\n");
+    exit(0);
+  } 
+
+  // Flags
+  char *policy[] = "fifo";
+  int num_pages = 10;
+  bool verbose = true;
+  bool quiet = false;
+
+  int curr= 1;
+  while (argv[curr][0] == '-' && argv[curr][1] != '\0') {
+    switch (argv[curr][1]) {
+      case 'p':
+        curr++;
+        policy = argv[curr];
+        break;
+
+      case 'n':
+        curr++;
+        num_pages = (int)argv[curr];
+        break;
+
+      case 'v':
+        verbose = true;
+        break;
+
+      case 'q':
+        quiet = true;
+        break;
+
+      default:
+        break;
+    } 
+  }
+  // TODO: parse the rest of the cmd
+  return {policy, num_pages, verbose, quiet, cmd};
+}
+
+int fifo-policy() {
+
+  return 0;
+}
+
+int lru-policy() {
+
+  return 0;
+}
+int clock-policy() {
+
+  return 0;
+}
+
+int lfu-policy() {
+
+  return 0;
+}
