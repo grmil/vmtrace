@@ -220,9 +220,64 @@ void lru_policy(unsigned long long pg_num, State &state) {
 }
 
 void clock_policy(unsigned long long pg_num, State &state) {
+  // Hit, state.count is used as an O(1) lookup by tracking where pg_num is
+  // stored in the 'clock'
+  if (state.in_mem.count(pg_num)) {
+    state.ref[state.count[pg_num]] = true;
+    return;
+  }
 
+  state.pgfault++;
+
+  // Not full yet, fill next empty spot
+  if (state.slots.size() < state.num_pages) {
+    state.count[pg_num] = state.slots.size();
+    state.slots.push_back(pg_num);
+    state.ref.push_back(true);
+    state.in_mem.insert(pg_num);
+    return;
+  }
+
+  // Advance clock hand, give second chance when ref=1
+  while (state.ref[state.clock_pointer]) {
+    state.ref[state.clock_pointer] = false;
+    state.clock_pointer = (state.clock_pointer + 1) % state.num_pages;
+  }
+
+  // When ref=0, kick out page
+  unsigned long long victim = state.slots[state.clock_pointer];
+  state.in_mem.erase(victim);
+  state.count.erase(victim);
+
+  // Load in new page into slot that was just emptied and move pointer forward
+  state.slots[state.clock_pointer] = pg_num;
+  state.ref[state.clock_pointer] = true;
+  state.count[pg_num] = state.clock_pointer;
+  state.in_mem.insert(pg_num);
+  state.clock_pointer = (state.clock_pointer + 1) % state.num_pages;
 }
 
 void lfu_policy(unsigned long long pg_num, State &state) {
+  // Increase freq tracker if we get a hit
+  if (state.in_mem.count(pg_num)) {
+    state.count[pg_num]++;
+    return;
+  }
 
+  state.pgfault++;
+
+  // Kick out if mem is full
+  if (state.queue.size() == state.num_pages) {
+    auto victim = state.in_mem.begin(); 
+    for (auto it = state.in_mem.begin(); it != state.in_mem.end(); ++it) {
+      if (state.count[*it] < state.count[*victim]) victim = it;
+    }
+
+    state.count.erase(*victim);
+    state.in_mem.erase(victim);
+  }
+
+  // Load in new page
+  state.in_mem.insert(pg_num);
+  state.count[pg_num] = 1;
 }
