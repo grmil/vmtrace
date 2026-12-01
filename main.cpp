@@ -2,16 +2,32 @@
 #include <unistd.h>
 #include <sys/ptrace.h>
 #include <sys/wait.h>
-#include <sys/errno.h>
+#include <cerrno>
 #include <linux/ptrace.h>
 #include <signal.h>
 #include <sys/user.h>
 #include <cstdio>
+#include <cstring>
+#include <cstdlib>
+
+struct Config {
+  const char *policy = "fifo";
+  int num_pages = 10;
+  bool verbose = false;
+  bool quiet = false;
+  char **cmd = nullptr;
+};
+
+void usage() {
+  printf("Usage: ./vmtrace [-p fifo|lru|clock|lfu] [-n NNNN] [-v] [-q] <COMMAND>\n");
+}
+
+Config parse_args(int argc, char *argv[]);
 
 int main(int argc, char* argv[]) {
 
   // Arg parsing outsourced to helper function
-  char *args[] = parse_args(argc, argv);
+  Config cfg = parse_args(argc, argv);
 
   // Start the child process for the simulation
   pid_t ch_pid = fork();
@@ -19,7 +35,7 @@ int main(int argc, char* argv[]) {
     // Tell parent to trace this process
     ptrace(static_cast<__ptrace_request>(PTRACE_TRACEME), getpid(), nullptr, nullptr);
     raise(SIGSTOP);
-    execvp(args[0], args);
+    execvp(cfg.cmd[0], cfg.cmd);
     perror("exec");
     exit(1);
 
@@ -63,62 +79,63 @@ int main(int argc, char* argv[]) {
   return 0;
 }
 
-char **parse_args(int argc, char *argv[]) {
-  if (argc < 2) {
-    printf("Usage: ./vmtrace [-p fifo|lru|clock|lfu] [-n NNNN] [-v] [-q] <COMMAND>\n");
-    exit(0);
-  } 
 
-  // Flags
-  char *policy[] = "fifo";
-  int num_pages = 10;
-  bool verbose = true;
-  bool quiet = false;
+Config parse_args(int argc, char *argv[]) {
+  if (argc < 2) { usage(); exit(0); } 
 
+  Config cfg;
   int curr= 1;
-  while (argv[curr][0] == '-' && argv[curr][1] != '\0') {
+  while (curr < argc && argv[curr][0] == '-' && argv[curr][1] != '\0') {
     switch (argv[curr][1]) {
       case 'p':
-        curr++;
-        policy = argv[curr];
+        if (++curr >= argc) { usage(); exit(1); }
+        cfg.policy = argv[curr];
         break;
 
       case 'n':
-        curr++;
-        num_pages = (int)argv[curr];
+        if (++curr >= argc) { usage(); exit(1); }
+        cfg.num_pages = atoi(argv[curr]);
         break;
 
       case 'v':
-        verbose = true;
+        cfg.verbose = true;
         break;
 
       case 'q':
-        quiet = true;
+        cfg.quiet = true;
         break;
 
       default:
-        break;
+        fprintf(stderr, "Invalid argument: %s\n", argv[curr]);
+        usage();
+        exit(1);
     } 
+    curr++;
   }
-  // TODO: parse the rest of the cmd
-  return {policy, num_pages, verbose, quiet, cmd};
+  
+  // Break if no executable inputted
+  if (curr >= argc) { usage(); exit(1); }
+
+  // argv is null-terminated so this is valid for execvp
+  cfg.cmd = &argv[curr];
+  return cfg;
 }
 
-int fifo-policy() {
+int fifo_policy() {
 
   return 0;
 }
 
-int lru-policy() {
+int lru_policy() {
 
   return 0;
 }
-int clock-policy() {
+int clock_policy() {
 
   return 0;
 }
 
-int lfu-policy() {
+int lfu_policy() {
 
   return 0;
 }
