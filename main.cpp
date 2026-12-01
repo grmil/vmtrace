@@ -33,7 +33,7 @@ struct State {
 
   std::vector<unsigned long long> slots;
   std::vector<bool> ref;
-  int clock_pointer = 0;
+  size_t clock_pointer = 0;
 
   std::unordered_map<unsigned long long, int> count;
 };
@@ -57,33 +57,47 @@ int main(int argc, char* argv[]) {
 
   // Start the child process for the simulation
   pid_t ch_pid = fork();
+  if (ch_pid == -1) {
+    perror("fork");
+    return 1;
+  }
+
   if (ch_pid == 0) {
     // Tell parent to trace this process
     ptrace(static_cast<__ptrace_request>(PTRACE_TRACEME), getpid(), nullptr, nullptr);
     raise(SIGSTOP);
     execvp(cfg.cmd[0], cfg.cmd);
     perror("exec");
-    exit(1);
+    _exit(1);
 
   } else {
-    user_regs_struct regs;
+    int status;
 
     // Wait for the child to stop before starting the tracing
-    wait(nullptr);
-    perror("After first wait in parent");
+    if (waitpid(ch_pid, &status, 0) == -1) {
+      perror("waitpid");
+      return 1;
+    }
 
-    ptrace((__ptrace_request) PTRACE_SETOPTIONS, ch_pid, nullptr, PTRACE_O_TRACEEXEC);
+    if (ptrace((__ptrace_request) PTRACE_SETOPTIONS, ch_pid, nullptr, PTRACE_O_TRACEEXEC) == -1) {
+      perror("PTRACE_SETOPTIONS");
+      return 1;
+    }
 
-    ptrace((__ptrace_request) PTRACE_CONT, ch_pid, nullptr, nullptr);
-    wait(nullptr);
-    perror("After PTRACE_CONT");
+    if (ptrace((__ptrace_request) PTRACE_CONT, ch_pid, nullptr, nullptr) == -1) {
+      perror("PTRACE_CONT");
+      return 1;
+    }
 
+    if (waitpid(ch_pid, &status, 0) == -1) {
+      perror("PTRACE_CONT");
+      return 1;
+    }
+
+    user_regs_struct regs;
     while(true) {
-      errno = 0;
-      ptrace((__ptrace_request) PTRACE_GETREGS, ch_pid, nullptr, &regs);
-
-      if (errno) {
-        perror("After PTRACE_GETREGS");
+      if (ptrace((__ptrace_request) PTRACE_GETREGS, ch_pid, nullptr, &regs) == -1) {
+        perror("PTRACE_GETREGS");
         break;
       }
 
@@ -117,14 +131,17 @@ int main(int argc, char* argv[]) {
       }
 
       // Step through a single instruction in the child process
-      ptrace((__ptrace_request) PTRACE_SINGLESTEP, ch_pid, nullptr, nullptr);
+      if (ptrace((__ptrace_request) PTRACE_SINGLESTEP, ch_pid, nullptr, nullptr) == -1) {
+        perror("PTRACE_SINGLESTEP");
+        break;
+      }
 
-      pid_t who = wait(nullptr);
-      if (who == -1 || errno) {
-        perror("After parent wait");
+      if (waitpid(ch_pid, &status, 0) == -1) {
+        perror("waitpid");
         break;
       }
     }
+
     printf("Total memory references: %llu\n", state.mref);
     printf("Total page faults: %llu\n", state.pgfault);
   }
