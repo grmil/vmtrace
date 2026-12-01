@@ -1,5 +1,6 @@
 #include <iostream>
 #include <vector>
+#include <algorithm>
 #include <unistd.h>
 #include <sys/ptrace.h>
 #include <sys/wait.h>
@@ -182,25 +183,40 @@ Config parse_args(int argc, char *argv[]) {
 
 void fifo_policy(unsigned long long pg_num, State &state) {
   // Do nothing if we get a hit
-  if (state.in_mem.count(pg_num)) {
-    return;
-  }
+  if (state.in_mem.count(pg_num)) return;
   
   state.pgfault++;
 
-  // Kick out if memory is full
+  // Kick out if mem is full
   if (state.queue.size() == state.num_pages) {
     state.in_mem.erase(state.queue.front());
     state.queue.pop_front();
   }
 
-  // Load in the new page
+  // Load in new page
   state.queue.push_back(pg_num);
   state.in_mem.insert(pg_num);
 }
 
 void lru_policy(unsigned long long pg_num, State &state) {
+  if (state.in_mem.count(pg_num)) {
+    if (state.queue.back() == pg_num) return;
+    state.queue.erase(std::find(state.queue.begin(), state.queue.end(), pg_num));
+    state.queue.push_back(pg_num);
+    return;
+  }
 
+  state.pgfault++;
+
+  // Kich out if mem is full
+  if (state.queue.size() == state.num_pages) {
+    state.in_mem.erase(state.queue.front());
+    state.queue.pop_front();
+  }
+
+  // Load in new page
+  state.queue.push_back(pg_num);
+  state.in_mem.insert(pg_num);
 }
 
 void clock_policy(unsigned long long pg_num, State &state) {
