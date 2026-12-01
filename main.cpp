@@ -1,4 +1,5 @@
 #include <iostream>
+#include <vector>
 #include <unistd.h>
 #include <sys/ptrace.h>
 #include <sys/wait.h>
@@ -18,16 +19,28 @@ struct Config {
   char **cmd = nullptr;
 };
 
+struct State {
+  int num_pages;
+  std::vector<unsigned long long> items;
+  unsigned long long hits = 0, faults = 0;
+};
+
 void usage() {
   printf("Usage: ./vmtrace [-p fifo|lru|clock|lfu] [-n NNNN] [-v] [-q] <COMMAND>\n");
 }
 
 Config parse_args(int argc, char *argv[]);
+void fifo_policy(State state); 
+void lru_policy(State state); 
+void clock_policy(State state); 
+void lfu_policy(State state); 
 
 int main(int argc, char* argv[]) {
 
   // Arg parsing outsourced to helper function
   Config cfg = parse_args(argc, argv);
+  State state;
+  state.num_pages = cfg.num_pages;
 
   // Start the child process for the simulation
   pid_t ch_pid = fork();
@@ -50,7 +63,7 @@ int main(int argc, char* argv[]) {
 
     ptrace((__ptrace_request) PTRACE_CONT, ch_pid, nullptr, nullptr);
     wait(nullptr);
-    perror("After PTRACE_SINGLESTEP");
+    perror("After PTRACE_CONT");
 
     while(true) {
       errno = 0;
@@ -64,6 +77,16 @@ int main(int argc, char* argv[]) {
       unsigned long long addr = regs.rip;
       unsigned long long page_num = addr >> PAGE_SHIFT;
       printf("addr=%llx page_num=%llx\n", addr, page_num);
+
+      // Run a page replacement algorithm
+      if (strcmp(cfg.policy, "fifo") == 0) { fifo_policy(state); }
+      else if (strcmp(cfg.policy, "lru") == 0) { lru_policy(state); }
+      else if (strcmp(cfg.policy, "clock") == 0) { clock_policy(state); }
+      else if (strcmp(cfg.policy, "lfu") == 0) { lfu_policy(state); }
+      else {
+        fprintf(stderr, "Invalid page replacement algorithm\n");
+        exit(1);
+      }
 
       // Step through a single instruction in the child process
       ptrace((__ptrace_request) PTRACE_SINGLESTEP, ch_pid, nullptr, nullptr);
@@ -121,21 +144,18 @@ Config parse_args(int argc, char *argv[]) {
   return cfg;
 }
 
-int fifo_policy() {
+void fifo_policy(State state) {
 
-  return 0;
 }
 
-int lru_policy() {
+void lru_policy(State state) {
 
-  return 0;
-}
-int clock_policy() {
-
-  return 0;
 }
 
-int lfu_policy() {
+void clock_policy(State state) {
 
-  return 0;
+}
+
+void lfu_policy(State state) {
+
 }
