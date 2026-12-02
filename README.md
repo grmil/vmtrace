@@ -5,10 +5,17 @@ assemply instructions of an executable.
 
 ### Usage:
 
-Build with `make`, then run:
+There are two ways to build:
+
+It is recommended to use `cmake`, but there is a Makefile available if needed.
+
+1. Run `make`
+2. `mkdir -p build && cmake -S . -B build && cmake --build build
+
+After building, run:
 
 ```
-./vmtrace
+./vmtrace [-p fifo|lru|clock|lfu] [-n NNNN] [-v] [q] <COMMAND>
 ```
 
 | Flag | Meaning |
