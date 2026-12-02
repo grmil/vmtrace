@@ -12,6 +12,7 @@
 #include <signal.h>
 #include <sys/user.h>
 
+// Used to pass options to main after being parsed
 struct Config {
   const char *policy = "fifo";
   int num_pages = 10;
@@ -20,6 +21,8 @@ struct Config {
   char **cmd = nullptr;
 };
 
+// Holds the virtual memory data
+// Passed between algs and functions and updated
 struct State {
   size_t num_pages;
   bool if_fault = false;
@@ -40,6 +43,7 @@ void usage() {
   printf("Usage: ./vmtrace [-p fifo|lru|clock|lfu] [-n NNNN] [-v] [-q] <COMMAND>\n");
 }
 
+// Declarations
 Config parse_args(int argc, char *argv[]);
 void fifo_policy(unsigned long long pg_num, State &state);
 void lru_policy(unsigned long long pg_num, State &state);
@@ -77,25 +81,30 @@ int main(int argc, char* argv[]) {
       return 1;
     }
 
+    // Set child to be traced
     if (ptrace((__ptrace_request) PTRACE_SETOPTIONS, ch_pid, nullptr, PTRACE_O_TRACEEXEC | PTRACE_O_EXITKILL) == -1) {
       perror("PTRACE_SETOPTIONS");
       return 1;
     }
 
+    // Use CONT to prevent excess output
     if (ptrace((__ptrace_request) PTRACE_CONT, ch_pid, nullptr, nullptr) == -1) {
       perror("PTRACE_CONT");
       return 1;
     }
 
+    // Parent waits for child before running page replacement alg
     if (waitpid(ch_pid, &status, 0) == -1) {
       perror("waitpid");
       return 1;
     }
 
+    // Safe exiting if child exits
     if (WIFEXITED(status) || WIFSIGNALED(status)) return 1;
 
     user_regs_struct regs;
     while(true) {
+      // Get each instruction instead of just sycalls
       if (ptrace((__ptrace_request) PTRACE_GETREGS, ch_pid, nullptr, &regs) == -1) {
         perror("PTRACE_GETREGS");
         break;
@@ -111,6 +120,7 @@ int main(int argc, char* argv[]) {
       else if (strcmp(cfg.policy, "clock") == 0) { clock_policy(pg_num, state); }
       else if (strcmp(cfg.policy, "lfu") == 0) { lfu_policy(pg_num, state); }
       else {
+        // Handle children if alg validation fails
         fprintf(stderr, "Invalid page replacement algorithm\n");
         kill(ch_pid, SIGKILL);
         waitpid(ch_pid, nullptr, 0);
@@ -154,7 +164,10 @@ int main(int argc, char* argv[]) {
       if (WIFEXITED(status) || WIFSIGNALED(status)) break;
     }
 
+    // Calculates page fault percentage for output
     double pf_percent = state.mref ? 100.0 * state.pgfault / state.mref : 0.0;
+
+    // Summary output
     printf("\nPage Allocation: %zu, RefCount: %llu, Page Faults: %llu (%.4f%%)\n", state.num_pages, state.mref, state.pgfault, pf_percent);
   }
   return 0;
@@ -174,6 +187,7 @@ Config parse_args(int argc, char *argv[]) {
         break;
 
       case 'n': {
+        // enforcing positive page counts
         if (++curr >= argc) { usage(); exit(1); }
         char *end;
         long n = strtol(argv[curr], &end, 10);
@@ -229,6 +243,7 @@ void fifo_policy(unsigned long long pg_num, State &state) {
 }
 
 void lru_policy(unsigned long long pg_num, State &state) {
+  // Update recency value for hit
   if (state.in_mem.count(pg_num)) {
     if (state.queue.back() == pg_num) return;
     state.queue.erase(std::find(state.queue.begin(), state.queue.end(), pg_num));
@@ -239,7 +254,7 @@ void lru_policy(unsigned long long pg_num, State &state) {
   state.pgfault++;
   state.if_fault = true;
 
-  // Kich out if mem is full
+  // Kick out if mem is full
   if (state.queue.size() == state.num_pages) {
     state.in_mem.erase(state.queue.front());
     state.queue.pop_front();
