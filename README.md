@@ -10,7 +10,7 @@ There are two ways to build:
 It is recommended to use `cmake`, but there is a Makefile available if needed.
 
 1. Run `make`
-2. `mkdir -p build && cmake -S . -B build && cmake --build build
+2. `mkdir -p build && cmake -S . -B build && cmake --build build`
 
 After building, run:
 
