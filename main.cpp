@@ -1,19 +1,16 @@
-#include <iostream>
 #include <vector>
-#include <algorithm>
-#include <unistd.h>
-#include <sys/ptrace.h>
-#include <sys/wait.h>
-#include <cerrno>
-#include <linux/ptrace.h>
-#include <signal.h>
-#include <sys/user.h>
 #include <cstdio>
-#include <cstring>
-#include <cstdlib>
+#include <algorithm>
 #include <deque>
 #include <unordered_set>
 #include <unordered_map>
+#include <cstdlib>
+#include <cstring>
+#include <unistd.h>
+#include <sys/ptrace.h>
+#include <sys/wait.h>
+#include <signal.h>
+#include <sys/user.h>
 
 struct Config {
   const char *policy = "fifo";
@@ -27,7 +24,7 @@ struct State {
   size_t num_pages;
   bool if_fault = false;
   unsigned long long mref = 0, pgfault = 0;
-  unsigned long long curr_page = 0ULL;
+  unsigned long long curr_page = ~0ULL;
   std::unordered_set<unsigned long long> in_mem;
 
   std::deque<unsigned long long> queue;
@@ -65,7 +62,7 @@ int main(int argc, char* argv[]) {
 
   if (ch_pid == 0) {
     // Tell parent to trace this process
-    ptrace(static_cast<__ptrace_request>(PTRACE_TRACEME), getpid(), nullptr, nullptr);
+    ptrace(static_cast<__ptrace_request>(PTRACE_TRACEME), 0, nullptr, nullptr);
     raise(SIGSTOP);
     execvp(cfg.cmd[0], cfg.cmd);
     perror("exec");
@@ -80,7 +77,7 @@ int main(int argc, char* argv[]) {
       return 1;
     }
 
-    if (ptrace((__ptrace_request) PTRACE_SETOPTIONS, ch_pid, nullptr, PTRACE_O_TRACEEXEC) == -1) {
+    if (ptrace((__ptrace_request) PTRACE_SETOPTIONS, ch_pid, nullptr, PTRACE_O_TRACEEXEC | PTRACE_O_EXITKILL) == -1) {
       perror("PTRACE_SETOPTIONS");
       return 1;
     }
@@ -91,9 +88,11 @@ int main(int argc, char* argv[]) {
     }
 
     if (waitpid(ch_pid, &status, 0) == -1) {
-      perror("PTRACE_CONT");
+      perror("waitpid");
       return 1;
     }
+
+    if (WIFEXITED(status) || WIFSIGNALED(status)) return 1;
 
     user_regs_struct regs;
     while(true) {
@@ -113,6 +112,8 @@ int main(int argc, char* argv[]) {
       else if (strcmp(cfg.policy, "lfu") == 0) { lfu_policy(pg_num, state); }
       else {
         fprintf(stderr, "Invalid page replacement algorithm\n");
+        kill(ch_pid, SIGKILL);
+        waitpid(ch_pid, nullptr, 0);
         exit(1);
       }
 
@@ -122,7 +123,7 @@ int main(int argc, char* argv[]) {
       if (!cfg.quiet) {
         // handle verbose flag
         if (state.curr_page != pg_num) {
-          printf("[%llu/%llu] At: %llx Page: %llx\n", state.mref, state.pgfault, mem_addr, pg_num);
+          printf("[%llu/%llu] At: %llx  Page: %llx\n", state.mref, state.pgfault, mem_addr, pg_num);
           state.curr_page = pg_num;
 
         } else if (cfg.verbose) {
@@ -154,7 +155,7 @@ int main(int argc, char* argv[]) {
     }
 
     double pf_percent = state.mref ? 100.0 * state.pgfault / state.mref : 0.0;
-    printf("\nPage Allocation: %lu, RefCount: %llu, Page Faults: %llu (%.4f%%)\n", state.num_pages, state.mref, state.pgfault, pf_percent);
+    printf("\nPage Allocation: %zu, RefCount: %llu, Page Faults: %llu (%.4f%%)\n", state.num_pages, state.mref, state.pgfault, pf_percent);
   }
   return 0;
 }
