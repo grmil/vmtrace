@@ -25,6 +25,7 @@ struct Config {
 
 struct State {
   size_t num_pages;
+  bool if_fault = false;
   unsigned long long mref = 0, pgfault = 0;
   unsigned long long curr_page = 0ULL;
   std::unordered_set<unsigned long long> in_mem;
@@ -128,6 +129,13 @@ int main(int argc, char* argv[]) {
           printf("[%llu/%llu] At: %llx\n", state.mref, state.pgfault, mem_addr);
 
         }
+
+      } else {
+        // Handle output for quiet mode
+        if (state.if_fault) {
+          printf("Page Fault #%llu at %llx\n", state.pgfault, mem_addr);
+          state.if_fault = false;
+        }
       }
 
       // Step through a single instruction in the child process
@@ -142,8 +150,8 @@ int main(int argc, char* argv[]) {
       }
     }
 
-    printf("Total memory references: %llu\n", state.mref);
-    printf("Total page faults: %llu\n", state.pgfault);
+    double pf_percent = state.mref ? 100.0 * state.pgfault / state.mref : 0.0;
+    printf("Page Allocation: %lu, RefCount: %llu, Page Faults: %llu (%.4f%%)\n", state.num_pages, state.mref, state.pgfault, pf_percent);
   }
   return 0;
 }
@@ -203,6 +211,7 @@ void fifo_policy(unsigned long long pg_num, State &state) {
   if (state.in_mem.count(pg_num)) return;
   
   state.pgfault++;
+  state.if_fault = true;
 
   // Kick out if mem is full
   if (state.queue.size() == state.num_pages) {
@@ -224,6 +233,7 @@ void lru_policy(unsigned long long pg_num, State &state) {
   }
 
   state.pgfault++;
+  state.if_fault = true;
 
   // Kich out if mem is full
   if (state.queue.size() == state.num_pages) {
@@ -245,6 +255,7 @@ void clock_policy(unsigned long long pg_num, State &state) {
   }
 
   state.pgfault++;
+  state.if_fault = true;
 
   // Not full yet, fill next empty spot
   if (state.slots.size() < state.num_pages) {
@@ -282,6 +293,7 @@ void lfu_policy(unsigned long long pg_num, State &state) {
   }
 
   state.pgfault++;
+  state.if_fault = true;
 
   // Kick out if mem is full
   if (state.in_mem.size() == state.num_pages) {
