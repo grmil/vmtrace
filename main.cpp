@@ -148,10 +148,13 @@ int main(int argc, char* argv[]) {
         perror("waitpid");
         break;
       }
+
+      // Exit the loop without raising unnecessary errors
+      if (WIFEXITED(status) || WIFSIGNALED(status)) break;
     }
 
     double pf_percent = state.mref ? 100.0 * state.pgfault / state.mref : 0.0;
-    printf("Page Allocation: %lu, RefCount: %llu, Page Faults: %llu (%.4f%%)\n", state.num_pages, state.mref, state.pgfault, pf_percent);
+    printf("\nPage Allocation: %lu, RefCount: %llu, Page Faults: %llu (%.4f%%)\n", state.num_pages, state.mref, state.pgfault, pf_percent);
   }
   return 0;
 }
