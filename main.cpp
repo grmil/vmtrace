@@ -133,7 +133,7 @@ int main(int argc, char* argv[]) {
       } else {
         // Handle output for quiet mode
         if (state.if_fault) {
-          printf("Page Fault #%llu at %llx\n", state.pgfault, mem_addr);
+          printf("Page Fault #%llu At: %llx\n", state.pgfault, mem_addr);
           state.if_fault = false;
         }
       }
